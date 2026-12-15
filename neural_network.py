@@ -57,7 +57,7 @@ def load_split(split="train"):
     docs, y = [], []
     for label in ("pos", "neg"):
         folder = os.path.join(DATA_DIR, split, label)
-        for fname in os.listdir(folder):
+        for fname in sorted(os.listdir(folder)):
             with open(os.path.join(folder, fname), encoding="utf-8") as f:
                 docs.append(clean(f.read()))
                 y.append(1 if label == "pos" else 0)
@@ -158,10 +158,10 @@ def accuracy(model, X, y):
     return (preds == y).mean()
 
 def train(model, X_tr, y_tr, X_val, y_val,
-          epochs=8, batch_size=128, lr=5e-3):
+          epochs=8, batch_size=128, lr=5e-3, rng=np.random):
     for ep in range(1, epochs + 1):
         t0, losses = time.time(), []
-        for Xb, yb in batch_iter(X_tr, y_tr, batch_size):
+        for Xb, yb in batch_iter(X_tr, y_tr, batch_size, rng=rng):
             probs = model.forward(Xb)
             loss = model.xent(probs, yb)
             losses.append(loss)
@@ -189,16 +189,22 @@ def main():
     X_train = vectoriser.transform(train_docs)
     X_test  = vectoriser.transform(test_docs)
 
-    # Split out 10 % for validation
+    # Shuffle before splitting: load_split returns all positives first, so an
+    # unshuffled slice would give a validation set with only one class.
+    rng = np.random.default_rng(42)
+    order = rng.permutation(len(X_train))
+    X_train, y_train = X_train[order], np.array(y_train)[order]
+
+    # Split out 10 % for validation
     val_size = int(0.1 * len(X_train))
-    X_val, y_val = X_train[:val_size], np.array(y_train[:val_size])
-    X_train, y_train = X_train[val_size:], np.array(y_train[val_size:])
+    X_val, y_val = X_train[:val_size], y_train[:val_size]
+    X_train, y_train = X_train[val_size:], y_train[val_size:]
 
     model = TwoLayerNN(input_dim=vectoriser.V, hidden_dim=128)
 
     print("Training …")
     train(model, X_train, y_train, X_val, y_val,
-          epochs=8, lr=5e-3, batch_size=128)
+          epochs=8, lr=5e-3, batch_size=128, rng=rng)
 
     test_acc = accuracy(model, X_test, np.array(y_test))
     print(f"\nTest accuracy: {test_acc*100:.2f}%")
