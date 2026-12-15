@@ -158,7 +158,9 @@ def accuracy(model, X, y):
     return (preds == y).mean()
 
 def train(model, X_tr, y_tr, X_val, y_val,
-          epochs=8, batch_size=128, lr=5e-3, rng=np.random):
+          epochs=20, batch_size=128, lr=5e-2, rng=np.random):
+    """Train with SGD, then restore the weights from the best validation epoch."""
+    best_acc, best_weights = -1.0, None
     for ep in range(1, epochs + 1):
         t0, losses = time.time(), []
         for Xb, yb in batch_iter(X_tr, y_tr, batch_size, rng=rng):
@@ -168,10 +170,15 @@ def train(model, X_tr, y_tr, X_val, y_val,
             model.backward(Xb, yb)
             model.step(lr)
         val_acc = accuracy(model, X_val, y_val)
+        if val_acc > best_acc:
+            best_acc = val_acc
+            best_weights = [w.copy() for w in (model.W1, model.b1, model.W2, model.b2)]
         print(f"Epoch {ep:02d}  "
               f"train loss {np.mean(losses):.4f}  "
               f"val acc {val_acc*100:5.2f}%  "
               f"{time.time()-t0:.1f}s")
+    model.W1, model.b1, model.W2, model.b2 = best_weights
+    print(f"Best validation accuracy: {best_acc*100:.2f}%")
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 8.  Main entry
@@ -204,7 +211,7 @@ def main():
 
     print("Training …")
     train(model, X_train, y_train, X_val, y_val,
-          epochs=8, lr=5e-3, batch_size=128, rng=rng)
+          epochs=20, lr=5e-2, batch_size=128, rng=rng)
 
     test_acc = accuracy(model, X_test, np.array(y_test))
     print(f"\nTest accuracy: {test_acc*100:.2f}%")
